@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>筆尖上的色香味：臺漫飲食記憶互動閱覽器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Noto+Sans+TC:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        parchment: '#FCFAF2', // 傳統暖宣紙色
+                        ink: '#1C1C1C',       // 濃墨色
+                        mangaBlue: '#2C5E8A', // 藍墨水色
+                        mangaRed: '#D05A3F',  // 朱砂紅
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F4F0E6;
+            background-image: radial-gradient(#D2C7B7 1px, transparent 1px);
+            background-size: 32px 32px;
+            scroll-behavior: smooth;
+        }
+        /* 網點效果 */
+        .halftone {
+            background-image: radial-gradient(rgba(0,0,0,0.15) 15%, transparent 15%);
+            background-size: 8px 8px;
+        }
+        /* 手繪風黑框邊緣 */
+        .manga-border {
+            border: 3px solid #1C1C1C;
+            box-shadow: 6px 6px 0px 0px #1C1C1C;
+        }
+        .manga-border-sm {
+            border: 2px solid #1C1C1C;
+            box-shadow: 3px 3px 0px 0px #1C1C1C;
+        }
+        .manga-border-btn {
+            border: 2px solid #1C1C1C;
+            box-shadow: 4px 4px 0px 0px #1C1C1C;
+            transition: all 0.1s ease;
+        }
+        .manga-border-btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: 2px 2px 0px 0px #1C1C1C;
+        }
+        /* 漫畫分鏡對話框 */
+        .speech-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -15px;
+            left: 30px;
+            border-width: 15px 15px 0;
+            border-style: solid;
+            border-color: white transparent;
+            display: block;
+            width: 0;
+        }
+        /* 自訂滾動條 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F4F0E6;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1C1C1C;
+            border-radius: 4px;
+        }
+        /* 茶葉旋轉動畫 */
+        @keyframes tea-spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .spin-slow {
+            animation: tea-spin 25s linear infinite;
+        }
+        /* 滾動淡入效果 */
+        .fade-in-section {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+            visibility: hidden;
+        }
+        .fade-in-section.is-visible {
+            opacity: 1;
+            transform: none;
+            visibility: visible;
+        }
+    </style>
+</head>
+<body class="font-sans text-ink antialiased">
+
+    <!-- 頂部導航與閱讀進度條 -->
+    <header class="border-b-4 border-ink bg-white sticky top-0 z-40 px-4 md:px-6 py-4 shadow-sm">
+        <div class="max-w-6xl mx-auto flex justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <span class="bg-mangaRed text-white px-2 py-0.5 font-black rounded text-[10px] md:text-xs uppercase tracking-widest manga-border-sm">U-News Focus</span>
+                <h1 class="text-base md:text-lg font-black tracking-tight flex items-center gap-2">
+                    <i class="fa-solid fa-feather-pointed text-mangaRed animate-pulse"></i>
+                    <span>筆尖上的色香味</span>
+                </h1>
+            </div>
+            <div class="flex items-center gap-3">
+                <!-- 音效開關 -->
+                <button onclick="toggleMute()" id="muteBtn" class="manga-border-btn bg-white hover:bg-gray-50 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-volume-high text-mangaRed" id="muteIcon"></i>
+                    <span id="muteText" class="hidden sm:inline">模擬音效：開</span>
+                </button>
+            </div>
+        </div>
+        <!-- 頂部閱讀進度指示器 -->
+        <div class="absolute bottom-0 left-0 w-full h-1 bg-gray-200">
+            <div id="scrollProgressBar" class="h-full bg-mangaRed w-0 transition-all duration-100"></div>
+        </div>
+    </header>
+
+    <!-- 右側懸浮章節快捷目錄 (桌機版) -->
+    <nav class="hidden lg:flex flex-col gap-3 fixed right-8 top-32 z-30 bg-white p-4 manga-border rounded-lg max-w-[180px]">
+        <div class="text-[10px] font-black text-gray-400 tracking-wider mb-1">章節導覽</div>
+        <a href="#intro" class="nav-link text-xs font-bold hover:text-mangaRed text-mangaRed flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[8px]"></i> 專題引言</a>
+        <a href="#ch1" class="nav-link text-xs font-bold text-gray-500 hover:text-mangaRed flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[8px]"></i> 壹 ‧ 手路菜</a>
+        <a href="#ch2" class="nav-link text-xs font-bold text-gray-500 hover:text-mangaRed flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[8px]"></i> 貳 ‧ 幸福調味</a>
+        <a href="#ch3" class="nav-link text-xs font-bold text-gray-500 hover:text-mangaRed flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[8px]"></i> 參 ‧ 異人茶跡</a>
+        <a href="#ch4" class="nav-link text-xs font-bold text-gray-500 hover:text-mangaRed flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[8px]"></i> 肆 ‧ 小梅屋</a>
+        <a href="#ch5" class="nav-link text-xs font-bold text-gray-500 hover:text-mangaRed flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[8px]"></i> 伍 ‧ AI工作室</a>
+    </nav>
+
+    <!-- 視覺首圖 Hero Section -->
+    <section id="intro" class="relative overflow-hidden bg-white border-b-4 border-ink py-16 md:py-24 px-4">
+        <div class="absolute inset-0 halftone opacity-25 pointer-events-none"></div>
+        <div class="max-w-4xl mx-auto text-center relative z-10">
+            <span class="bg-mangaBlue text-white px-3 py-1 font-black rounded text-xs uppercase tracking-widest manga-border-sm mb-6 inline-block">大學報專題深度報導 ‧ 互動閱覽</span>
+            <h1 class="text-3xl md:text-5xl lg:text-6xl font-black text-ink mb-6 tracking-tight leading-tight">
+                筆尖上的色香味：<br>
+                <span class="text-mangaRed">臺漫如何勾勒在地飲食與文化記憶？</span>
+            </h1>
+            <p class="text-gray-500 text-xs md:text-sm font-semibold tracking-widest mb-8 uppercase">
+                記者 / 游筑雅、曾耀增、劉芳宇、林立凡、廖晨雅 ‧ 數位互動重構
+            </p>
+            <div class="max-w-2xl mx-auto border-t-2 border-b-2 border-dashed border-gray-300 py-6 my-8">
+                <p class="text-gray-700 text-sm md:text-base leading-relaxed">
+                    「不管人在哪裡，只要你還記得你們家這道菜，就很足夠了！」熱氣自蒸鍋中緩緩升起，開蓋瞬間濃郁的肉香與花瓜甘甜撲鼻而來。近年來，臺灣漫畫（臺漫）題材漸趨多元，漫畫家們開始將本土飲食元素融入作品，帶出角色與土地的故事，傳遞藏在柴米油鹽中的深層情感。
+                </p>
+            </div>
+            <div class="animate-bounce text-gray-400 mt-6">
+                <p class="text-xs font-bold mb-2">向下滾動開始閱讀與體驗</p>
+                <i class="fa-solid fa-circle-chevron-down text-xl"></i>
+            </div>
+        </div>
+    </section>
+
+    <!-- 主體內容區 (長篇文章) -->
+    <main class="max-w-4xl mx-auto px-4 py-12 md:py-16">
+        
+        <!-- 第壹章：《手路菜》 -->
+        <article id="ch1" class="fade-in-section mb-20 bg-white manga-border p-6 md:p-10 rounded-2xl relative">
+            <div class="absolute -top-4 -left-4 bg-ink text-white px-4 py-1.5 font-black text-xs uppercase tracking-widest rounded-lg">第壹章</div>
+            
+            <header class="mb-6">
+                <span class="text-xs text-mangaRed font-black uppercase tracking-wider block mb-1">凝結家庭情感與衝突之味</span>
+                <h2 class="text-2xl md:text-3xl font-black text-ink">阿旺師的秘傳：溫暖心靈的「瓜仔肉」</h2>
+            </header>
+
+            <div class="space-y-4 text-sm md:text-base text-gray-700 leading-relaxed mb-8">
+                <p>
+                    在漫畫家安妮羊的作品《手路菜》中，故事講述海外求學歸來的青年江青雄，找上「手路菜扛霸子」總鋪師阿旺師，請求其重現一道平凡卻深刻的家常菜——「瓜仔肉」。
+                </p>
+                <div class="border-l-4 border-mangaRed pl-4 py-1 my-4 italic text-gray-600 bg-red-50 rounded-r">
+                    「這道菜是我失智母親的拿手菜。在她完全忘記我之前，我想再跟她吃一次一樣的味道。」江青雄垂著眼眸說道。
+                </div>
+                <p>
+                    阿旺師告訴他，手路菜的靈魂不在於食材有多昂貴，而在於「比例與火候」的精準拿捏。豬絞肉必須挑選肥瘦適中的豬後腿肉，切碎的蔭瓜帶著微甜的醬汁，混合上少許蒜末與純釀醬油，透過清蒸將肉汁與花瓜的清甜鎖在瓷碗中，這是經典台式手手相傳的幸福方程式。
+                </p>
+            </div>
+
+            <!-- 情境體驗：手路菜瓜仔肉 (Inline Embedded Tool) -->
+            <div class="border-3 border-ink rounded-xl bg-parchment p-5 md:p-8 shadow-[4px_4px_0px_0px_#1C1C1C]">
+                <div class="border-b-2 border-dashed border-gray-300 pb-4 mb-6">
+                    <span class="bg-mangaBlue text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">情境體驗 1</span>
+                    <h3 class="text-lg font-black text-ink mt-1">互動廚房：親手調配這碗「瓜仔肉」</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">請依序將食材加入碗中（需至少包含絞肉與花瓜），再點擊送入蒸鍋還原記憶中的味道！</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                    <!-- 調配大碗視覺 -->
+                    <div class="flex flex-col items-center justify-center bg-white p-6 rounded-lg border-2 border-dashed border-gray-400 relative">
+                        <div class="w-40 h-40 rounded-full border-4 border-ink flex flex-col items-center justify-center bg-white shadow-inner relative overflow-hidden" id="mixingBowl">
+                            <!-- 碗內食材層 -->
+                            <div id="porkLayer" class="absolute bottom-0 w-full h-0 bg-red-100 border-t border-red-300 transition-all duration-300"></div>
+                            <div id="melonLayer" class="absolute bottom-0 w-full h-0 bg-amber-200 opacity-80 transition-all duration-300"></div>
+                            <div id="garlicLayer" class="absolute bottom-4 w-10 h-10 rounded-full bg-yellow-50 border border-yellow-200 opacity-0 transition-all duration-300"></div>
+                            <div id="sauceLayer" class="absolute inset-0 bg-amber-950 opacity-0 transition-all duration-500"></div>
+                            
+                            <span class="text-gray-400 text-xs text-center px-4 font-bold select-none z-10" id="bowlPlaceholder">
+                                <i class="fa-solid fa-bowl-rice text-3xl mb-2 text-gray-300"></i><br>空的清花瓷碗
+                            </span>
+                        </div>
+                        <!-- 蒸煮狀態 -->
+                        <div id="steamTimer" class="hidden mt-4 text-center font-bold text-mangaRed animate-pulse text-xs">
+                            <i class="fa-solid fa-temperature-three-quarters"></i> 蒸氣緩緩升起，肉香瀰漫中... (<span id="secondsLeft">3</span>s)
+                        </div>
+                    </div>
+
+                    <!-- 食材備料區 -->
+                    <div class="flex flex-col gap-2.5">
+                        <h4 class="text-xs font-black text-gray-500 uppercase tracking-widest">點擊加入食材：</h4>
+                        
+                        <button onclick="addIngredient('pork')" id="btn-pork" class="manga-border-btn bg-white hover:bg-red-50 p-2 rounded text-xs font-bold flex justify-between items-center">
+                            <span><i class="fa-solid fa-drumstick-bite text-red-500 mr-2"></i>鮮甜後腿豬絞肉</span>
+                            <span class="text-[10px] bg-gray-200 px-1.5 py-0.5 rounded">未加入</span>
+                        </button>
+
+                        <button onclick="addIngredient('melon')" id="btn-melon" class="manga-border-btn bg-white hover:bg-amber-50 p-2 rounded text-xs font-bold flex justify-between items-center">
+                            <span><i class="fa-solid fa-lemon text-yellow-600 mr-2"></i>甘甜蔭瓜與醬汁</span>
+                            <span class="text-[10px] bg-gray-200 px-1.5 py-0.5 rounded">未加入</span>
+                        </button>
+
+                        <button onclick="addIngredient('garlic')" id="btn-garlic" class="manga-border-btn bg-white hover:bg-yellow-50 p-2 rounded text-xs font-bold flex justify-between items-center">
+                            <span><i class="fa-solid fa-seedling text-green-500 mr-2"></i>碎蒜頭與胡椒粒</span>
+                            <span class="text-[10px] bg-gray-200 px-1.5 py-0.5 rounded">未加入</span>
+                        </button>
+
+                        <button onclick="addIngredient('sauce')" id="btn-sauce" class="manga-border-btn bg-white hover:bg-amber-100 p-2 rounded text-xs font-bold flex justify-between items-center">
+                            <span><i class="fa-solid fa-droplet text-amber-800 mr-2"></i>純釀造壺底醬油少許</span>
+                            <span class="text-[10px] bg-gray-200 px-1.5 py-0.5 rounded">未加入</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 清蒸控制按鈕 -->
+                <div class="flex gap-4 mt-6 pt-4 border-t border-gray-200">
+                    <button onclick="resetBowl()" class="manga-border-btn px-4 py-2 text-xs font-bold bg-gray-100 hover:bg-gray-200 rounded">
+                        清空
+                    </button>
+                    <button onclick="startSteamCooking()" id="cookBtn" class="manga-border-btn flex-1 py-3.5 text-xs font-black bg-mangaRed text-white hover:bg-opacity-90 rounded">
+                        送入清蒸，蓋上大乾蓋！
+                    </button>
+                </div>
+            </div>
+
+            <!-- 瓜仔肉解鎖回憶彈窗 -->
+            <div id="mangaMoment" class="hidden absolute inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-20 rounded-2xl">
+                <div class="bg-white border-4 border-black p-6 rounded-lg max-w-md w-full shadow-[8px_8px_0px_0px_#1C1C1C] flex flex-col items-center text-center">
+                    <span class="text-xs bg-mangaRed text-white px-2 py-0.5 rounded font-black">記憶開箱</span>
+                    <div class="w-full h-36 border-2 border-black my-4 relative overflow-hidden bg-cover bg-center flex items-center justify-center bg-[url('https://placehold.co/400x200/ffffff/111111?text=Cooking+Moments+Comic+Sketch')]">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+                        <div class="absolute bottom-2 left-2 right-2 text-white text-xs font-bold bg-black bg-opacity-60 p-2 rounded">
+                            【阿旺師清蒸大功告成，煙霧中...】
+                        </div>
+                    </div>
+                    <h4 class="font-black text-lg text-ink">「就是這股甘甜味... 媽媽失智前的拿手菜！」</h4>
+                    <p class="text-xs text-gray-600 mt-2 leading-relaxed">
+                        咬下去的瞬間，那鹹香軟糯與爽脆蔭瓜的對比在口中擴散。江青雄流下了眼淚。不擅表達愛意的母親，以前就是這樣默默端出這道菜，這背後蘊含了十多年從不曾說出口的守候。
+                    </p>
+                    <button onclick="closeMangaMoment()" class="manga-border-btn mt-4 w-full bg-ink text-white py-2 rounded text-sm font-bold">
+                        收錄回憶，繼續讀下一章
+                    </button>
+                </div>
+            </div>
+        </article>
+
+        <!-- 第貳章：《幸福調味料》 -->
+        <article id="ch2" class="fade-in-section mb-20 bg-white manga-border p-6 md:p-10 rounded-2xl relative">
+            <div class="absolute -top-4 -left-4 bg-ink text-white px-4 py-1.5 font-black text-xs uppercase tracking-widest rounded-lg">第貳章</div>
+            
+            <header class="mb-6">
+                <span class="text-xs text-mangaBlue font-black uppercase tracking-wider block mb-1">舌尖與心底的雙重味蕾</span>
+                <h2 class="text-2xl md:text-3xl font-black text-ink">阮光民的柑仔店：「幸福調味料」與茶葉蛋</h2>
+            </header>
+
+            <div class="space-y-4 text-sm md:text-base text-gray-700 leading-relaxed mb-8">
+                <p>
+                    曾榮獲金漫獎的臺灣漫畫家阮光民，在其短篇《幸福調味料》中，以一間充滿人情味的老柑仔店為背景。這裡的醬油、茶葉蛋並非什麼頂級大餐，卻是左鄰右舍日常不可或缺的寄託。
+                </p>
+                <p>
+                    阮光民在接受專訪時，留下了這句經典名言：
+                </p>
+                <div class="border-l-4 border-mangaBlue pl-4 py-1 my-4 italic text-gray-600 bg-blue-50 rounded-r">
+                    「我們其實有一雙味蕾，一個在舌尖，負責品嚐食物的鹹甜酸辣；另一個在心裡，負責記錄一起吃飯的人、還有當時的溫度。」
+                </div>
+                <p>
+                    每一顆煮得深褐、殼上佈滿細裂紋的茶葉蛋，在滷汁慢慢滲透的過程中，就像人際間的溫柔關懷，唯有細細敲開，香氣才會蔓延。
+                </p>
+            </div>
+
+            <!-- 情境體驗：心靈茶葉蛋 (Inline Embedded Tool) -->
+            <div class="border-3 border-ink rounded-xl bg-parchment p-5 md:p-8 shadow-[4px_4px_0px_0px_#1C1C1C]">
+                <div class="border-b-2 border-dashed border-gray-300 pb-4 mb-6">
+                    <span class="bg-mangaBlue text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">情境體驗 2</span>
+                    <h3 class="text-lg font-black text-ink mt-1">老店電鍋：敲開一顆茶葉蛋</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">點擊電鍋中大茶葉蛋，細細敲碎它，讀取那些封存在老舊滷汁裡的常民溫情故事。</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                    <!-- 電鍋與茶葉蛋視覺 -->
+                    <div class="flex flex-col items-center justify-center p-4">
+                        <div class="relative w-44 h-44 flex items-center justify-center">
+                            <!-- 古早味電鍋外形 -->
+                            <div class="absolute bottom-0 w-36 h-24 bg-gray-300 border-4 border-ink rounded-b-full"></div>
+                            <div class="absolute bottom-24 w-36 h-3 bg-gray-400 border-x-4 border-t-4 border-ink"></div>
+                            <!-- 茶葉蛋本體 -->
+                            <div onclick="crackEgg()" id="interactiveEgg" class="absolute w-20 h-28 bg-amber-800 border-3 border-ink rounded-[50%_50%_50%_50%_/_60%_60%_40%_40%] shadow-lg cursor-pointer transform hover:scale-105 transition-all duration-200 flex flex-col items-center justify-center">
+                                <!-- 蛋殼裂紋 (SVG 內聯背景) -->
+                                <div id="crackLines" class="absolute inset-0 pointer-events-none opacity-20 bg-cover bg-center transition-all duration-300" style="background-image: url('data:image/svg+xml;utf8,<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 100 100&quot;><path d=&quot;M10,20 L30,40 L50,30 L70,50 L90,20 M20,80 L40,60 L60,80 L80,50&quot; stroke=&quot;black&quot; stroke-width=&quot;2&quot; fill=&quot;none&quot;/></svg>');"></div>
+                                <div class="text-white text-xl font-black" id="eggClickText">TAP!</div>
+                                <div class="text-amber-200 text-[9px] uppercase font-bold" id="eggTapCount">再敲 3 下</div>
+                            </div>
+                        </div>
+                        <div class="text-[10px] text-gray-500 font-bold mt-4">▲ 請點選茶葉蛋敲碎蛋殼</div>
+                    </div>
+
+                    <!-- 故事顯示卡 -->
+                    <div class="bg-white border-2 border-dashed border-gray-400 p-4 rounded-lg flex flex-col min-h-48 justify-center">
+                        <div id="eggStoryContent" class="text-center">
+                            <i class="fa-solid fa-cookie-bite text-3xl text-amber-700 mb-3"></i>
+                            <h4 class="font-bold text-gray-700 text-sm">尚未敲開茶葉蛋</h4>
+                            <p class="text-xs text-gray-500 mt-2 leading-relaxed">
+                                當您溫柔地敲破外殼，老雜貨店內散發的滷汁芬芳，將會揭開一段觸動人心的幸福配方。
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 使用者自主紀錄 (這將傳遞至第五章) -->
+                <div class="mt-6 border-t border-gray-200 pt-4 flex flex-col gap-2">
+                    <label class="text-xs font-black text-gray-600">✍️ 回想並寫下在你「心底味蕾」中，印象最深的一道家常料理與故事：</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="userComfortFood" placeholder="例如：深夜加班回家時，爸爸為我泡的一碗維力炸醬麵與蛋包" class="flex-1 px-3 py-2 text-xs border-2 border-black rounded focus:outline-none">
+                        <button onclick="saveComfortFood()" class="manga-border-btn px-4 py-2 text-xs font-black bg-ink text-white rounded">
+                            存入記憶
+                        </button>
+                    </div>
+                    <div id="savedConfirm" class="hidden text-xs text-green-600 font-bold"><i class="fa-solid fa-check"></i> 記憶已存入！此回憶將自動寫入第五章的 AI 工作室，助您生成四格劇本！</div>
+                </div>
+            </div>
+        </article>
+
+        <!-- 第參章：《異人茶跡》 -->
+        <article id="ch3" class="fade-in-section mb-20 bg-white manga-border p-6 md:p-10 rounded-2xl relative">
+            <div class="absolute -top-4 -left-4 bg-ink text-white px-4 py-1.5 font-black text-xs uppercase tracking-widest rounded-lg">第參章</div>
+            
+            <header class="mb-6">
+                <span class="text-xs text-green-700 font-black uppercase tracking-wider block mb-1">大稻埕百年臺茶歷史與科學</span>
+                <h2 class="text-2xl md:text-3xl font-black text-ink">異人茶跡：陶德洋行的「焙火」極致考究</h2>
+            </header>
+
+            <div class="space-y-4 text-sm md:text-base text-gray-700 leading-relaxed mb-8">
+                <p>
+                    出身南投茶農家庭的漫畫家張季雅，創作了備受矚目的臺茶歷史鉅作《異人茶跡》。故事圍繞在「臺灣烏龍茶之父」約翰 ‧ 陶德與買辦李春生，如何帶領著臺茶茶農突破重洋、把香氣優雅的「Formosa Oolong」外銷世界的奮鬥歷程。
+                </p>
+                <p>
+                    張季雅對田野調查的堅持近乎苛求。她不僅親自爬梳當年的製茶手冊，更細緻地在漫畫中畫出了揉捻、乾燥、以及最為關鍵的**「焙火（Baking）」**工序。茶葉在高溫炭火中反覆翻焙，能收乾水份並使茶多酚進行美拉德反應，帶出飽滿的花果乾蜜香。
+                </p>
+                <div class="border-l-4 border-green-700 pl-4 py-1 my-4 italic text-gray-600 bg-green-50 rounded-r">
+                    「溫度偏一分則青，高一分則焦。」這是當年大稻埕焙茶大師口耳相傳的焙火試煉。
+                </div>
+            </div>
+
+            <!-- 情境體驗：異人茶跡 (Inline Embedded Tool) -->
+            <div class="border-3 border-ink rounded-xl bg-parchment p-5 md:p-8 shadow-[4px_4px_0px_0px_#1C1C1C]">
+                <div class="border-b-2 border-dashed border-gray-300 pb-4 mb-6">
+                    <span class="bg-green-700 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">情境體驗 3</span>
+                    <h3 class="text-lg font-black text-ink mt-1">陶德焙籠：考驗你的焙火精準度</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">控制溫度滑桿與烘焙時間，觀察茶葉的色澤轉變，焙出最頂級的東方美人茶葉！</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                    <!-- 焙茶爐視覺 -->
+                    <div class="flex flex-col items-center justify-center p-4">
+                        <div class="relative w-36 h-36 rounded-full border-4 border-ink bg-amber-50 flex items-center justify-center overflow-hidden">
+                            <!-- 焙籠竹編竹紋理 -->
+                            <div class="absolute inset-0 opacity-20 spin-slow bg-cover bg-center" style="background-image: url('data:image/svg+xml;utf8,<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 100 100&quot;><line x1=&quot;0&quot; y1=&quot;10&quot; x2=&quot;100&quot; y2=&quot;10&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;0&quot; y1=&quot;30&quot; x2=&quot;100&quot; y2=&quot;30&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;0&quot; y1=&quot;50&quot; x2=&quot;100&quot; y2=&quot;50&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;0&quot; y1=&quot;70&quot; x2=&quot;100&quot; y2=&quot;70&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;0&quot; y1=&quot;90&quot; x2=&quot;100&quot; y2=&quot;90&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;10&quot; y1=&quot;0&quot; x2=&quot;10&quot; y2=&quot;100&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;50&quot; y1=&quot;0&quot; x2=&quot;50&quot; y2=&quot;100&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/><line x1=&quot;90&quot; y1=&quot;0&quot; x2=&quot;90&quot; y2=&quot;100&quot; stroke=&quot;black&quot; stroke-width=&quot;1&quot;/></svg>');"></div>
+                            <!-- 茶葉狀態 -->
+                            <div id="teaLeafVisual" class="w-20 h-20 bg-emerald-700 rounded-full border-2 border-dashed border-emerald-900 transition-all duration-500 transform scale-95 flex items-center justify-center">
+                                <span class="text-white text-[10px] font-extrabold select-none" id="teaStateLabel">生茶菁</span>
+                            </div>
+                            <!-- 底部炭火 -->
+                            <div id="charcoalGlow" class="absolute bottom-0 inset-x-0 h-4 bg-orange-600 opacity-20 blur-sm"></div>
+                        </div>
+                        <div class="text-[9px] text-gray-500 font-bold mt-2">茶菁色澤會隨著烘焙度加深</div>
+                    </div>
+
+                    <!-- 控制滑桿 -->
+                    <div class="flex flex-col gap-3">
+                        <div class="flex flex-col gap-1">
+                            <div class="flex justify-between text-xs font-black">
+                                <span>焙火溫度</span>
+                                <span class="text-mangaRed" id="tempValue">80 °C</span>
+                            </div>
+                            <input type="range" id="tempSlider" min="50" max="150" value="80" oninput="updateTeaBaking()" class="w-full accent-ink">
+                            <span class="text-[9px] text-gray-400">黃金烏龍茶溫最佳在 95°C - 115°C 之間。</span>
+                        </div>
+
+                        <div class="flex flex-col gap-1">
+                            <div class="flex justify-between text-xs font-black">
+                                <span>烘焙時間</span>
+                                <span class="text-mangaBlue" id="timeValue">2 小時</span>
+                            </div>
+                            <input type="range" id="timeSlider" min="1" max="10" value="2" oninput="updateTeaBaking()" class="w-full accent-ink">
+                            <span class="text-[9px] text-gray-400">焙火約 4 至 6 小時可引出蜜糖香。</span>
+                        </div>
+
+                        <!-- 品質評估 -->
+                        <div class="bg-white p-3 rounded text-xs border border-gray-300">
+                            <div class="font-black mb-0.5">大班（洋行主管）鑑定結果：</div>
+                            <div id="teaFeedback" class="text-gray-500">目前色澤偏青翠，水分仍重，茶湯帶菁色與生草香。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6 border-t border-gray-200 pt-4">
+                    <button onclick="brewFormosaTea()" class="manga-border-btn w-full py-3.5 text-xs font-black bg-emerald-800 text-white hover:bg-opacity-90 rounded">
+                        進行品質沖泡鑑定！進貢給大英帝國女王
+                    </button>
+                </div>
+            </div>
+
+            <!-- 茶品鑑定成果彈窗 -->
+            <div id="teaResultCard" class="hidden absolute inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-20 rounded-2xl">
+                <div class="bg-white border-4 border-black p-5 rounded-lg max-w-sm w-full text-center">
+                    <span class="text-xs bg-emerald-800 text-white px-2 py-0.5 rounded font-black" id="resultBadge">品質鑑定</span>
+                    <div class="my-4 text-4xl">🍵</div>
+                    <h4 class="font-black text-lg" id="resultTitle">茶香撲鼻！</h4>
+                    <p class="text-xs text-gray-600 mt-2 leading-relaxed" id="resultDesc">
+                        完美配方！
+                    </p>
+                    <button onclick="closeTeaResult()" class="manga-border-btn mt-4 w-full bg-ink text-white py-2 rounded text-sm font-bold">
+                        重新配製焙火
+                    </button>
+                </div>
+            </div>
+        </article>
+
+        <!-- 第肆章：《友繪的小梅屋記事簿》 -->
+        <article id="ch4" class="fade-in-section mb-20 bg-white manga-border p-6 md:p-10 rounded-2xl relative">
+            <div class="absolute -top-4 -left-4 bg-ink text-white px-4 py-1.5 font-black text-xs uppercase tracking-widest rounded-lg">第肆章</div>
+            
+            <header class="mb-6">
+                <span class="text-xs text-purple-700 font-black uppercase tracking-wider block mb-1">重現日治時代大稻埕頂級盛宴</span>
+                <h2 class="text-2xl md:text-3xl font-black text-ink">小梅屋料亭：百年台北「酒家菜」之風華</h2>
+            </header>
+
+            <div class="space-y-4 text-sm md:text-base text-gray-700 leading-relaxed mb-8">
+                <p>
+                    在《友繪的小梅屋記事簿》中，作者將讀者帶回1920年代日治時期的台北大稻埕。女主角友繪作為高級料亭「小梅屋」繼承人，展開了一場結合日式精緻和風、與漢人傳統辦桌料理的盛宴。
+                </p>
+                <p>
+                    彼時的大稻埕酒家林立（如著名的江山樓、蓬萊閣），富紳與文人雅士往來穿梭。所謂的**「酒家菜」**，是主廚利用極盡奢華的食材、或將剩餘食材發揮巧思做出的功夫菜，處處暗藏臺灣歷史的獨特演變與社會脈絡。
+                </p>
+                <div class="border-l-4 border-purple-700 pl-4 py-1 my-4 italic text-gray-600 bg-purple-50 rounded-r">
+                    「餐桌上的每一盤精緻，都是當時臺灣社會階層與中日飲食融合的寫照。」
+                </div>
+            </div>
+
+            <!-- 情境體驗：小梅屋 (Inline Embedded Tool) -->
+            <div class="border-3 border-ink rounded-xl bg-parchment p-5 md:p-8 shadow-[4px_4px_0px_0px_#1C1C1C]">
+                <div class="border-b-2 border-dashed border-gray-300 pb-4 mb-6">
+                    <span class="bg-purple-700 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">情境體驗 4</span>
+                    <h3 class="text-lg font-black text-ink mt-1">小梅屋配對：還原台北名菜歷史典故</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">請先點擊上方一盤酒家菜，再點擊下方正確的「歷史故事典故」進行配對擺盤！</p>
+                </div>
+
+                <div class="flex flex-col gap-4">
+                    <!-- 酒家菜卡片區 -->
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div onclick="selectDish('chicken')" id="dish-chicken" class="dish-card cursor-pointer p-2.5 border-2 border-black rounded-lg text-center bg-white hover:bg-parchment transition-all flex flex-col items-center">
+                            <span class="text-xl mb-1">🍗</span>
+                            <span class="text-xs font-bold block">雞卷</span>
+                            <span class="text-[9px] text-gray-400 mt-0.5">著名傳統點心</span>
+                        </div>
+                        <div onclick="selectDish('eel')" id="dish-eel" class="dish-card cursor-pointer p-2.5 border-2 border-black rounded-lg text-center bg-white hover:bg-parchment transition-all flex flex-col items-center">
+                            <span class="text-xl mb-1">🍱</span>
+                            <span class="text-xs font-bold block">蒲燒鰻魚</span>
+                            <span class="text-[9px] text-gray-400 mt-0.5">高級日治料亭主菜</span>
+                        </div>
+                        <div onclick="selectDish('eight')" id="dish-eight" class="dish-card cursor-pointer p-2.5 border-2 border-black rounded-lg text-center bg-white hover:bg-parchment transition-all flex flex-col items-center">
+                            <span class="text-xl mb-1">🧆</span>
+                            <span class="text-xs font-bold block">八寶丸</span>
+                            <span class="text-[9px] text-gray-400 mt-0.5">大辦桌經典大菜</span>
+                        </div>
+                    </div>
+
+                    <!-- 歷史典故區 -->
+                    <div class="flex flex-col gap-2">
+                        <button onclick="selectStory('story-eel')" id="story-eel" class="story-btn text-left text-xs p-2.5 border border-gray-300 rounded bg-white hover:border-black">
+                            <strong class="text-mangaBlue">【典故 A】</strong> 當時日籍達官顯要造訪大稻埕時最愛點用的高級水產，經炙烤後鋪在精緻木盒中，是融合中日料理美學、彰顯身份的頂級美饌。
+                        </button>
+                        <button onclick="story-chicken" id="story-chicken" onclick="selectStory('story-chicken')" class="story-btn text-left text-xs p-2.5 border border-gray-300 rounded bg-white hover:border-black">
+                            <strong class="text-mangaBlue">【典故 B】</strong> 辦桌師傅將多餘食材拌入洋蔥與絞肉，用豆腐皮捲起油炸，因台語發音意指「多出一卷（多卷）」而得其名。其實裡面並未含任何雞肉。
+                        </button>
+                        <button onclick="selectStory('story-eight')" id="story-eight" class="story-btn text-left text-xs p-2.5 border border-gray-300 rounded bg-white hover:border-black">
+                            <strong class="text-mangaBlue">【典故 C】</strong> 臺灣喜慶大型辦桌上不可多得的手工菜。使用豬網油包覆魚漿、荸薺等八樣食材油炸而成，外觀圓潤，具有家庭圓滿、廣納吉祥之寓意。
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 擺盤進度 -->
+                <div class="mt-4 border-t border-gray-200 pt-3 flex justify-between items-center text-xs">
+                    <span class="font-bold text-gray-600">小梅屋擺盤進度：<span id="matchProgress">0</span> / 3</span>
+                    <button onclick="resetMatchGame()" class="text-mangaRed font-bold underline hover:text-opacity-80">重置遊戲</button>
+                </div>
+            </div>
+        </article>
+
+        <!-- 第伍章：寫出你自己的飲食記憶 -->
+        <article id="ch5" class="fade-in-section mb-10 bg-white manga-border p-6 md:p-10 rounded-2xl relative">
+            <div class="absolute -top-4 -left-4 bg-ink text-white px-4 py-1.5 font-black text-xs uppercase tracking-widest rounded-lg">第伍章</div>
+            
+            <header class="mb-6">
+                <span class="text-xs text-mangaRed font-black uppercase tracking-wider block mb-1">化身你生命的美食漫畫家</span>
+                <h2 class="text-2xl md:text-3xl font-black text-ink">臺漫工作室：用 AI 勾勒你的「食物記憶」</h2>
+            </header>
+
+            <div class="space-y-4 text-sm md:text-base text-gray-700 leading-relaxed mb-8">
+                <p>
+                    回顧前面四個章節，漫畫家們不論是透過精準的田野調查、或是結合自身的生活情感，都是在用紙筆重新拼湊那些與土地、與家人深刻相連的飲食記憶。
+                </p>
+                <p>
+                    **現在，輪到你化身為漫畫家了！** 請寫下一道你最難忘、或家中最具代表性的一道菜，並寫下與這道菜有關的一段溫暖回憶。我們的 Gemini AI 助手將在下方直接為你**原創一組經典臺漫風格的四格漫畫分鏡劇本**，並呼叫 Imagen 4.0 繪製專屬的復古線條手繪插圖封面！
+                </p>
+            </div>
+
+            <!-- 情境體驗：AI 工作室 (Inline Embedded Tool) -->
+            <div class="border-3 border-ink rounded-xl bg-parchment p-5 md:p-8 shadow-[4px_4px_0px_0px_#1C1C1C]">
+                <div class="border-b-2 border-dashed border-gray-300 pb-4 mb-6">
+                    <span class="bg-mangaRed text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider">AI Studio</span>
+                    <h3 class="text-lg font-black text-ink mt-1">互動創作：生成專屬臺漫封面與劇本</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">結合 Gemini 3.1 影像生成與 Flash 理性語言，創作出您專屬的暖心回憶。</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                    <!-- 左半：設定欄位 -->
+                    <div class="md:col-span-5 flex flex-col gap-3">
+                        <div class="flex flex-col gap-1">
+                            <label class="text-xs font-bold text-gray-700">1. 家傳/難忘的美食名稱</label>
+                            <input type="text" id="aiDishName" placeholder="例如：新竹貢丸米粉、台南牛肉湯" class="p-2 text-xs border border-gray-300 rounded focus:border-black focus:outline-none">
+                        </div>
+
+                        <div class="flex flex-col gap-1">
+                            <label class="text-xs font-bold text-gray-700">2. 關於它的回憶（細節越豐富生成越好）</label>
+                            <textarea id="aiDishMemory" rows="3" placeholder="例如：小時候每次感冒，阿嬤都會親自燉雞湯，熱騰騰的白煙裡有香菇跟大蒜，是童年最溫暖的特效藥。" class="p-2 text-xs border border-gray-300 rounded focus:border-black focus:outline-none"></textarea>
+                        </div>
+
+                        <div class="flex flex-col gap-1">
+                            <label class="text-xs font-bold text-gray-700">3. 擬人化漫畫主角</label>
+                            <select id="aiCharacterType" class="p-2 text-xs border border-gray-300 rounded focus:border-black focus:outline-none">
+                                <option value="元氣滿滿、綁著雙馬尾的熱血高中小姑娘">元氣滿滿的熱血少女</option>
+                                <option value="身披深夜圍裙、滿臉鬍渣卻眼神溫柔的老闆大叔">深夜食堂的溫柔主廚大叔</option>
+                                <option value="穿著中式茶服、手拿摺扇、溫婉大方的儒雅仕女">典雅大方、茶香繚繞的仕女</option>
+                                <option value="孤傲冷峻、身披黑色風衣穿梭在大稻埕夜色中的深夜俠客">浪跡深夜夜市的冷酷俠客</option>
+                            </select>
+                        </div>
+
+                        <!-- 隱藏 API 金鑰設定 (免填， Canvas 內建) -->
+                        <input type="hidden" id="aiApiKey" value="">
+                    </div>
+
+                    <!-- 右半：AI 生成畫布 -->
+                    <div class="md:col-span-7 border-2 border-black rounded-lg bg-white p-3 min-h-[250px] flex flex-col items-center justify-center relative overflow-hidden" id="outputContainer">
+                        
+                        <!-- 預設提示 -->
+                        <div id="aiPlaceholder" class="text-center p-4">
+                            <i class="fa-solid fa-paintbrush text-3xl text-gray-300 mb-2 animate-pulse"></i>
+                            <h4 class="font-bold text-xs text-ink">等待您開啟筆尖墨水</h4>
+                            <p class="text-[9px] text-gray-500 mt-1 max-w-[200px] mx-auto">
+                                點擊下方召喚按鈕，AI 將為您即時繪製高質感「手繪線稿臺漫封面」與四格感動分鏡！
+                            </p>
+                        </div>
+
+                        <!-- 載入中 -->
+                        <div id="aiLoading" class="hidden flex flex-col items-center text-center p-6">
+                            <div class="w-10 h-10 border-4 border-ink border-t-mangaRed rounded-full animate-spin mb-3"></div>
+                            <h4 class="font-black text-xs text-ink" id="loadingPhase">1. 正在閱讀您的暖心故事...</h4>
+                            <p class="text-[9px] text-gray-500 mt-1 animate-pulse">大約需要 15 秒，請耐心等待</p>
+                        </div>
+
+                        <!-- 成果畫布 -->
+                        <div id="aiMangaSheet" class="hidden w-full flex flex-col gap-3">
+                            <!-- 圖片封面 -->
+                            <div class="w-full h-40 border border-black rounded relative overflow-hidden bg-gray-100">
+                                <img id="generatedMangaImg" src="" alt="AI Generated Cuisine Manga" class="w-full h-full object-cover">
+                                <div class="absolute bottom-1 right-1 bg-black bg-opacity-70 text-[8px] text-white px-1.5 py-0.5 rounded">
+                                    Imagen 4.0 Generated
+                                </div>
+                            </div>
+                            <!-- 四格劇本 -->
+                            <div class="bg-parchment p-2 border border-black rounded max-h-[140px] overflow-y-auto">
+                                <div class="text-[9px] bg-mangaBlue text-white px-1.5 py-0.5 rounded font-bold inline-block mb-1">臺漫四格劇本大綱</div>
+                                <div id="generatedScript" class="text-xs text-gray-700 leading-relaxed space-y-1">
+                                    <!-- 動態填充 -->
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="mt-6 border-t border-gray-200 pt-4">
+                    <button onclick="triggerAICreation()" id="triggerAiBtn" class="manga-border-btn w-full py-3 text-xs font-black bg-mangaRed text-white hover:bg-opacity-90 rounded flex justify-center items-center gap-1.5">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 召喚臺漫之魂，繪製我的美食情境！
+                    </button>
+                </div>
+            </div>
+        </article>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="border-t-4 border-ink bg-white py-8 px-4 text-center mt-12">
+        <div class="max-w-4xl mx-auto flex flex-col gap-2 items-center">
+            <span class="text-xs bg-ink text-white px-2.5 py-1 rounded-full font-black">U-NEWS 國立政治大學《大學報》</span>
+            <p class="text-[11px] text-gray-400 leading-relaxed mt-2">
+                本專題取材重構自《大學報》專題報導：〈筆尖上的色香味：臺漫如何勾勒在地飲食與文化記憶？〉<br>
+                數位互動整合與人工智慧實踐
+            </p>
+        </div>
+    </footer>
+
+    <!-- 美麗的系統彈窗 -->
+    <div id="customAlertModal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50">
+        <div class="bg-white border-4 border-black p-5 rounded-lg max-w-xs w-full shadow-[6px_6px_0px_0px_#1C1C1C] text-center animate-bounce-short">
+            <span class="text-xs bg-mangaRed text-white px-2.5 py-0.5 rounded font-black">訊息通知</span>
+            <p id="alertMsgText" class="text-xs text-gray-700 font-bold my-4 leading-relaxed">
+                預設警告訊息
+            </p>
+            <button onclick="closeAlert()" class="manga-border-btn w-full bg-ink text-white py-1.5 rounded text-xs font-black">
+                好 的
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 音效引擎 (利用原生 Web Audio API，無需外加任何 mp3 網址)
+        // ────────────────────────────────────────────────────────
+        let audioCtx = null;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            const btn = document.getElementById('muteBtn');
+            const icon = document.getElementById('muteIcon');
+            const text = document.getElementById('muteText');
+            
+            if (isMuted) {
+                icon.className = "fa-solid fa-volume-xmark text-gray-400";
+                text.innerText = "模擬音效：關";
+                btn.classList.add("bg-gray-100");
+            } else {
+                icon.className = "fa-solid fa-volume-high text-mangaRed";
+                text.innerText = "模擬音效：開";
+                btn.classList.remove("bg-gray-100");
+                initAudio();
+                playSystemSound('click');
+            }
+        }
+
+        function playSystemSound(type) {
+            if (isMuted) return;
+            initAudio();
+            
+            try {
+                if (type === 'click') {
+                    // 短暫點擊
+                    let osc = audioCtx.createOscillator();
+                    let gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.frequency.setValueAtTime(450, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(1000, audioCtx.currentTime + 0.08);
+                    gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.08);
+                } 
+                else if (type === 'steam') {
+                    // 模擬清蒸白噪音氣流聲
+                    let bufferSize = audioCtx.sampleRate * 1.5;
+                    let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    let data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    let noise = audioCtx.createBufferSource();
+                    noise.buffer = buffer;
+                    let filter = audioCtx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 1100;
+                    filter.Q.value = 1.0;
+                    let gain = audioCtx.createGain();
+                    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.4);
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    noise.start();
+                } 
+                else if (type === 'pour') {
+                    // 模擬水聲
+                    for (let i = 0; i < 3; i++) {
+                        let osc = audioCtx.createOscillator();
+                        let gain = audioCtx.createGain();
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        let baseTime = audioCtx.currentTime + (i * 0.12);
+                        osc.frequency.setValueAtTime(1600 + (Math.random() * 300), baseTime);
+                        osc.frequency.exponentialRampToValueAtTime(1800, baseTime + 0.25);
+                        gain.gain.setValueAtTime(0.05, baseTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, baseTime + 0.25);
+                        osc.start(baseTime);
+                        osc.stop(baseTime + 0.25);
+                    }
+                }
+                else if (type === 'unlock') {
+                    // 解鎖成功音效 (和弦)
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        let osc = audioCtx.createOscillator();
+                        let gain = audioCtx.createGain();
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        let startTime = audioCtx.currentTime + (idx * 0.08);
+                        osc.frequency.setValueAtTime(freq, startTime);
+                        gain.gain.setValueAtTime(0.08, startTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+                        osc.start(startTime);
+                        osc.stop(startTime + 0.4);
+                    });
+                }
+            } catch (e) {
+                console.debug("音效受限於瀏覽器互動限制，等待點擊啟動", e);
+            }
+        }
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 長篇閱讀滾動進度條與視差進入動畫
+        // ────────────────────────────────────────────────────────
+        window.addEventListener('scroll', () => {
+            const scrollTop = window.scrollY;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            const scrollPercent = (scrollTop / docHeight) * 100;
+            document.getElementById('scrollProgressBar').style.width = scrollPercent + '%';
+
+            // 更新右側懸浮章節標籤高亮
+            const sections = ['intro', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5'];
+            let currentActive = 'intro';
+            
+            sections.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.top <= 180) {
+                        currentActive = id;
+                    }
+                }
+            });
+
+            document.querySelectorAll('.nav-link').forEach(link => {
+                const href = link.getAttribute('href');
+                if (href === '#' + currentActive) {
+                    link.classList.add('text-mangaRed');
+                    link.classList.remove('text-gray-500');
+                } else {
+                    link.classList.remove('text-mangaRed');
+                    link.classList.add('text-gray-500');
+                }
+            });
+        });
+
+        // 監聽段落滾動載入
+        document.addEventListener("DOMContentLoaded", function() {
+            const sections = document.querySelectorAll(".fade-in-section");
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add("is-visible");
+                    }
+                });
+            }, { threshold: 0.15 });
+
+            sections.forEach(sec => observer.observe(sec));
+            // 手動觸發一次
+            document.getElementById('ch1').classList.add('is-visible');
+        });
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 壹 ‧ 手路菜 - 瓜仔肉模擬小遊戲
+        // ────────────────────────────────────────────────────────
+        const bowlIngredients = { pork: false, melon: false, garlic: false, sauce: false };
+
+        function addIngredient(type) {
+            playSystemSound('click');
+            bowlIngredients[type] = true;
+            
+            const btn = document.getElementById(`btn-${type}`);
+            btn.classList.remove('bg-white', 'hover:bg-red-50', 'hover:bg-amber-50', 'hover:bg-yellow-50', 'hover:bg-amber-100');
+            btn.classList.add('bg-green-100');
+            btn.querySelector('span + span').innerText = "已入碗";
+            btn.querySelector('span + span').classList.remove('bg-gray-200');
+            btn.querySelector('span + span').classList.add('bg-green-300', 'text-green-800');
+
+            document.getElementById('bowlPlaceholder').classList.add('hidden');
+
+            if (type === 'pork') document.getElementById('porkLayer').style.height = "55%";
+            else if (type === 'melon') document.getElementById('melonLayer').style.height = "40%";
+            else if (type === 'garlic') document.getElementById('garlicLayer').style.opacity = "1";
+            else if (type === 'sauce') document.getElementById('sauceLayer').style.opacity = "0.25";
+        }
+
+        function resetBowl() {
+            playSystemSound('click');
+            for (let k in bowlIngredients) bowlIngredients[k] = false;
+
+            const btnConfigs = {
+                pork: { name: "鮮甜後腿豬絞肉", class: "hover:bg-red-50", icon: "fa-drumstick-bite text-red-500" },
+                melon: { name: "甘甜蔭瓜與醬汁", class: "hover:bg-amber-50", icon: "fa-lemon text-yellow-600" },
+                garlic: { name: "碎蒜頭與胡椒粒", class: "hover:bg-yellow-50", icon: "fa-seedling text-green-500" },
+                sauce: { name: "純釀造壺底醬油少許", class: "hover:bg-amber-100", icon: "fa-droplet text-amber-800" }
+            };
+
+            for (let type in btnConfigs) {
+                const btn = document.getElementById(`btn-${type}`);
+                btn.className = `manga-border-btn bg-white ${btnConfigs[type].class} p-2 rounded text-xs font-bold flex justify-between items-center`;
+                btn.innerHTML = `
+                    <span><i class="fa-solid ${btnConfigs[type].icon} mr-2"></i>${btnConfigs[type].name}</span>
+                    <span class="text-[10px] bg-gray-200 px-1.5 py-0.5 rounded">未加入</span>
+                `;
+            }
+
+            document.getElementById('bowlPlaceholder').classList.remove('hidden');
+            document.getElementById('porkLayer').style.height = "0";
+            document.getElementById('melonLayer').style.height = "0";
+            document.getElementById('garlicLayer').style.opacity = "0";
+            document.getElementById('sauceLayer').style.opacity = "0";
+            document.getElementById('steamTimer').classList.add('hidden');
+            document.getElementById('cookBtn').disabled = false;
+            document.getElementById('cookBtn').classList.remove('opacity-50');
+        }
+
+        function startSteamCooking() {
+            if (!bowlIngredients.pork || !bowlIngredients.melon) {
+                alertCustom("提示：『絞肉』與『蔭瓜』是瓜仔肉的精粹靈魂，必須放進碗中才能清蒸喔！");
+                return;
+            }
+
+            playSystemSound('steam');
+            document.getElementById('cookBtn').disabled = true;
+            document.getElementById('cookBtn').classList.add('opacity-50');
+            
+            const timerContainer = document.getElementById('steamTimer');
+            const secondsSpan = document.getElementById('secondsLeft');
+            timerContainer.classList.remove('hidden');
+            
+            let seconds = 3;
+            secondsSpan.innerText = seconds;
+
+            const interval = setInterval(() => {
+                seconds--;
+                secondsSpan.innerText = seconds;
+                if (seconds <= 0) {
+                    clearInterval(interval);
+                    playSystemSound('unlock');
+                    document.getElementById('mangaMoment').classList.remove('hidden');
+                }
+            }, 1000);
+        }
+
+        function closeMangaMoment() {
+            playSystemSound('click');
+            document.getElementById('mangaMoment').classList.add('hidden');
+            resetBowl();
+            // 平滑滾動至第二章
+            document.getElementById('ch2').scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 貳 ‧ 幸福調味料 - 心靈茶葉蛋模擬小遊戲
+        // ────────────────────────────────────────────────────────
+        let eggTaps = 3;
+        
+        const comfortStories = [
+            "【深夜歸鄉的維力炸醬麵】\n大學考砸、深夜坐野雞車回到家，阿爸一語不發，在廚房倒進滾水沖泡那碗香噴噴的炸醬麵，上面還細心蓋了顆半熟流心蛋。那一晚的香氣，足以抵禦大都市所有的挫折。",
+            "【阿嬤感冒時的香菇雞湯】\n發著燒躺在竹床，阿嬤用柴火熬了三個小時、大蒜拍碎入湯的熱雞湯。那股燙喉的濃香，成了往後所有感冒日子裡，最靈驗的藥方與依靠。",
+            "【颱風夜的克寧大鐵罐】\n狂風呼嘯的斷電雨夜，全家守在卡式瓦礫爐旁。父親親手沖的一杯熱騰騰、帶有甜味的奶粉。那杯乳白，是童年大風大浪裡最安心的避風港。",
+            "【新婚隔天早上的蛋餅】\n老婆第一次嘗試下廚煎的、微焦不完美的厚切手做粉漿蛋餅，雖然醬油膏淋得有些不均勻，卻是相伴往後數十年、最難忘的心靈調味料。"
+        ];
+
+        function crackEgg() {
+            if (eggTaps <= 0) return;
+            
+            playSystemSound('click');
+            eggTaps--;
+            
+            const egg = document.getElementById('interactiveEgg');
+            const tapText = document.getElementById('eggTapCount');
+            const lines = document.getElementById('crackLines');
+
+            const opacities = [0.8, 0.5, 0.2];
+            lines.style.opacity = opacities[eggTaps] || 0.8;
+
+            egg.classList.add('animate-bounce');
+            setTimeout(() => egg.classList.remove('animate-bounce'), 180);
+
+            if (eggTaps > 0) {
+                tapText.innerText = `再敲 ${eggTaps} 下`;
+            } else {
+                playSystemSound('unlock');
+                tapText.innerText = "已開釋記憶！";
+                document.getElementById('eggClickText').innerText = "OPEN";
+                
+                const idx = Math.floor(Math.random() * comfortStories.length);
+                const storySelected = comfortStories[idx];
+                
+                const displayArea = document.getElementById('eggStoryContent');
+                displayArea.innerHTML = `
+                    <div class="speech-bubble bg-white p-3 border-2 border-black rounded-lg relative text-left text-xs text-ink shadow">
+                        ${storySelected.replace('\n', '<br><strong class="text-mangaRed block text-sm mb-1">')}</strong>
+                    </div>
+                    <button onclick="resetEggGame()" class="manga-border-btn mt-4 text-[10px] font-bold bg-white text-ink px-2.5 py-1 rounded">
+                        再敲一顆茶葉蛋
+                    </button>
+                `;
+            }
+        }
+
+        function resetEggGame() {
+            playSystemSound('click');
+            eggTaps = 3;
+            document.getElementById('eggClickText').innerText = "TAP!";
+            document.getElementById('eggTapCount').innerText = "再敲 3 下";
+            document.getElementById('crackLines').style.opacity = "0.2";
+            
+            const displayArea = document.getElementById('eggStoryContent');
+            displayArea.innerHTML = `
+                <i class="fa-solid fa-cookie-bite text-3xl text-amber-700 mb-3"></i>
+                <h4 class="font-bold text-gray-700 text-sm">尚未敲開茶葉蛋</h4>
+                <p class="text-xs text-gray-500 mt-2 leading-relaxed">
+                    當您溫柔地敲破外殼，老雜貨店內散發的滷汁芬芳，將會揭開一段觸動人心的幸福配方。
+                </p>
+            `;
+        }
+
+        let globalSavedMemory = "";
+        function saveComfortFood() {
+            const inputVal = document.getElementById('userComfortFood').value.trim();
+            if (!inputVal) {
+                alertCustom("請先輸入一段有意義的家鄉或童年食物記憶喔！");
+                return;
+            }
+            playSystemSound('unlock');
+            globalSavedMemory = inputVal;
+            
+            // 自動幫忙填入第五章
+            document.getElementById('aiDishMemory').value = inputVal;
+            
+            const savedConfirm = document.getElementById('savedConfirm');
+            savedConfirm.classList.remove('hidden');
+            setTimeout(() => {
+                savedConfirm.classList.add('hidden');
+            }, 5000);
+        }
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 參 ‧ 異人茶跡 - 茶葉炭焙模擬邏輯
+        // ────────────────────────────────────────────────────────
+        function updateTeaBaking() {
+            const temp = parseInt(document.getElementById('tempSlider').value);
+            const time = parseInt(document.getElementById('timeSlider').value);
+            
+            document.getElementById('tempValue').innerText = `${temp} °C`;
+            document.getElementById('timeValue').innerText = `${time} 小時`;
+
+            const leaf = document.getElementById('teaLeafVisual');
+            const label = document.getElementById('teaStateLabel');
+            const glow = document.getElementById('charcoalGlow');
+
+            glow.style.opacity = (temp / 150) * 0.55;
+
+            // 完美的烏龍烘焙標準：溫度在 95~115°C 之間，時間在 4~6 小時之間
+            let leafState = "生澀綠茶菁";
+            let colorClass = "bg-emerald-700 border-emerald-900";
+
+            if (temp < 80) {
+                leafState = "生澀綠茶菁";
+                colorClass = "bg-emerald-700 border-emerald-900 text-white";
+            } else if (temp >= 80 && temp < 95) {
+                if (time < 4) {
+                    leafState = "輕發酵青茶";
+                    colorClass = "bg-teal-700 border-teal-900 text-white";
+                } else {
+                    leafState = "半生焙火茶";
+                    colorClass = "bg-teal-850 border-teal-950 text-white";
+                }
+            } else if (temp >= 95 && temp <= 115) {
+                if (time < 4) {
+                    leafState = "中度溫焙茶";
+                    colorClass = "bg-amber-800 border-amber-950 text-white";
+                } else if (time >= 4 && time <= 6) {
+                    leafState = "極品凍頂 (黃金熟度!)";
+                    colorClass = "bg-amber-950 border-amber-900 text-amber-200";
+                } else {
+                    leafState = "過熟濃炭焙茶";
+                    colorClass = "bg-yellow-950 border-black text-yellow-100";
+                }
+            } else {
+                leafState = "焦黑炭化碎茶 (烤焦了!)";
+                colorClass = "bg-stone-900 border-black text-red-500";
+            }
+
+            leaf.className = `w-20 h-20 rounded-full border-2 border-dashed transition-all duration-500 transform scale-95 flex items-center justify-center ${colorClass}`;
+            label.innerText = leafState;
+
+            const feedback = document.getElementById('teaFeedback');
+            if (leafState.includes("黃金熟度")) {
+                feedback.innerHTML = `<span class="text-emerald-700 font-bold">完美比例！</span>茶葉已緊結捲曲，炭焙引出深層的天然花蜜與乾果熟香，堪稱洋行頂級出海特賞。`;
+            } else if (leafState.includes("烤焦")) {
+                feedback.innerHTML = `<span class="text-red-600 font-bold">過度碳化！</span>高溫炭火破壞了茶多酚、葉片焦枯，只留下苦澀煙燻味，無法入口。`;
+            } else if (leafState.includes("青茶") || leafState.includes("生澀")) {
+                feedback.innerHTML = `溫度不足或烘焙過短。茶中梗葉水分依然飽和，保留生澀菁綠氣，不符外銷大宗烏龍水準。`;
+            } else {
+                feedback.innerHTML = `火候適中，但火候與烘焙時長未呈最完美諧振。茶香尚可，但茶湯層次稍顯薄弱，被評為中等外銷茶。`;
+            }
+        }
+
+        function brewFormosaTea() {
+            const temp = parseInt(document.getElementById('tempSlider').value);
+            const time = parseInt(document.getElementById('timeSlider').value);
+            
+            playSystemSound('pour');
+
+            const card = document.getElementById('teaResultCard');
+            const badge = document.getElementById('resultBadge');
+            const title = document.getElementById('resultTitle');
+            const desc = document.getElementById('resultDesc');
+
+            card.classList.remove('hidden');
+
+            if (temp >= 95 && temp <= 115 && time >= 4 && time <= 6) {
+                playSystemSound('unlock');
+                badge.className = "text-xs bg-emerald-800 text-white px-2 py-0.5 rounded font-black";
+                badge.innerText = "東方美人特等獎";
+                title.innerText = "香播英倫：完美 Formosa Oolong!";
+                desc.innerText = "您精準複製了《異人茶跡》中製茶師最挑剔的焙火工序！低溫炭焙慢火收乾了苦澀，使茶湯金黃透亮。這股高雅的花蜜乾香在19世紀橫渡重洋，甚至讓大英帝國維多利亞女王為之驚艷，賜名『東方美人』！";
+            } else if (temp > 115) {
+                badge.className = "text-xs bg-red-800 text-white px-2 py-0.5 rounded font-black";
+                badge.innerText = "碳化殘等次茶";
+                title.innerText = "焙火過急：烤成一籠黑炭！";
+                desc.innerText = "溫度太高了！茶菁在竹焙籠中迅速碳化焦枯，茶多酚盡失。約翰 ‧ 陶德與李春生無奈直搖頭，這樣的劣等茶無法代表福爾摩沙出海，只能低價賤賣。調低火候與時間，重頭來過吧！";
+            } else {
+                badge.className = "text-xs bg-amber-600 text-white px-2 py-0.5 rounded font-black";
+                badge.innerText = "一般粗製出口茶";
+                title.innerText = "平淡略青：欠缺熟果蜜香";
+                desc.innerText = "焙火溫度偏低，水分沒能徹底在翻焙中昇華。雖然茶香依稀，但與女王杯中那份甘潤高雅相差甚遠。洋行大班表示只能以普通商品等級收購。試著將溫度調整至 105°C 上下、烘焙 5 小時重新挑戰！";
+            }
+        }
+
+        function closeTeaResult() {
+            playSystemSound('click');
+            document.getElementById('teaResultCard').classList.add('hidden');
+            document.getElementById('tempSlider').value = 80;
+            document.getElementById('timeSlider').value = 2;
+            updateTeaBaking();
+        }
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 肆 ‧ 友繪的小梅屋記事簿 - 宴席擺盤配對
+        // ────────────────────────────────────────────────────────
+        let activeDishId = null;
+        const matchingBoard = { chicken: false, eel: false, eight: false };
+
+        function selectDish(dishId) {
+            if (matchingBoard[dishId]) return;
+            
+            playSystemSound('click');
+            activeDishId = dishId;
+
+            document.querySelectorAll('.dish-card').forEach(card => {
+                card.classList.remove('bg-yellow-100', 'border-mangaRed', 'scale-105');
+            });
+
+            const activeCard = document.getElementById(`dish-${dishId}`);
+            activeCard.classList.add('bg-yellow-100', 'border-mangaRed', 'scale-105');
+        }
+
+        function selectStory(storyId) {
+            if (!activeDishId) {
+                alertCustom("提示：請先在上方點選一道酒家盛宴美饌，再來選擇對應的歷史典故喔！");
+                return;
+            }
+
+            const targetMap = {
+                chicken: "story-chicken",
+                eel: "story-eel",
+                eight: "story-eight"
+            };
+
+            if (targetMap[activeDishId] === storyId) {
+                playSystemSound('unlock');
+                matchingBoard[activeDishId] = true;
+                
+                // 更新視覺
+                const dishCard = document.getElementById(`dish-${activeDishId}`);
+                dishCard.className = "dish-card p-2.5 border-2 border-green-600 rounded-lg text-center bg-green-50 flex flex-col items-center pointer-events-none";
+                dishCard.innerHTML += `<span class="text-[9px] text-green-700 font-bold mt-1"><i class="fa-solid fa-check"></i> 擺盤就緒</span>`;
+
+                const storyBtn = document.getElementById(storyId);
+                storyBtn.className = "story-btn text-left text-xs p-2.5 border-2 border-green-600 rounded bg-green-50 text-green-800 pointer-events-none";
+                storyBtn.innerHTML = `🎉 <strong>配對正確！</strong> ` + storyBtn.innerHTML;
+
+                activeDishId = null;
+
+                const progress = Object.values(matchingBoard).filter(Boolean).length;
+                document.getElementById('matchProgress').innerText = progress;
+
+                if (progress === 3) {
+                    setTimeout(() => {
+                        playSystemSound('unlock');
+                        alertCustom("🎉 絕妙！您成功幫女主角友繪拼配出完整的小梅屋大宴擺盤！大稻埕日台交融的精緻風情，躍然桌前！點擊後平滑滾動，進入最後一章創作你的美食回憶。");
+                        document.getElementById('ch5').scrollIntoView({ behavior: 'smooth' });
+                    }, 500);
+                }
+            } else {
+                playSystemSound('click');
+                alertCustom("典故與這道菜餚似乎不太吻合。請重新閱讀文字中的食材暗示與字眼！");
+                document.getElementById(`dish-${activeDishId}`).classList.remove('bg-yellow-100', 'border-mangaRed', 'scale-105');
+                activeDishId = null;
+            }
+        }
+
+        function resetMatchGame() {
+            playSystemSound('click');
+            activeDishId = null;
+            for (let k in matchingBoard) matchingBoard[k] = false;
+            document.getElementById('matchProgress').innerText = "0";
+
+            const dishes = {
+                chicken: { name: "雞卷", emoji: "🍗", desc: "著名傳統點心" },
+                eel: { name: "蒲燒鰻魚", emoji: "🍱", desc: "高級日治料亭主菜" },
+                eight: { name: "八寶丸", emoji: "🧆", desc: "大辦桌經典大菜" }
+            };
+
+            for (let id in dishes) {
+                const card = document.getElementById(`dish-${id}`);
+                card.className = "dish-card cursor-pointer p-2.5 border-2 border-black rounded-lg text-center bg-white hover:bg-parchment transition-all flex flex-col items-center";
+                card.innerHTML = `
+                    <span class="text-xl mb-1">${dishes[id].emoji}</span>
+                    <span class="text-xs font-bold block">${dishes[id].name}</span>
+                    <span class="text-[9px] text-gray-400 mt-0.5">${dishes[id].desc}</span>
+                `;
+            }
+
+            const stories = {
+                "story-eel": "當時日籍達官顯要造訪大稻埕時最愛點用的高級水產，經炙烤後鋪在精緻木盒中，是融合中日料理美學、彰顯身份的頂級美饌。",
+                "story-chicken": "辦桌師傅將多餘食材拌入洋蔥與絞肉，用豆腐皮捲起油炸，因台語發音意指「多出一卷（多卷）」而得其名。其實裡面並未含任何雞肉。",
+                "story-eight": "臺灣喜慶大型辦桌上不可多得的手工菜。使用豬網油包覆魚漿、荸薺等八樣食材油炸而成，外觀圓潤，具有家庭圓滿、廣納吉祥之寓意。"
+            };
+
+            for (let sid in stories) {
+                const btn = document.getElementById(sid);
+                let tag = "【典故 A】";
+                if (sid === "story-chicken") tag = "【典故 B】";
+                if (sid === "story-eight") tag = "【典故 C】";
+
+                btn.className = "story-btn text-left text-xs p-2.5 border border-gray-300 rounded bg-white hover:border-black";
+                btn.innerHTML = `<strong class="text-mangaBlue">${tag}</strong> ${stories[sid]}`;
+            }
+        }
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 伍 ‧ AI 創作室 - 串接 Gemini 3.1 畫作與文字劇本
+        // ────────────────────────────────────────────────────────
+        async function triggerAICreation() {
+            playSystemSound('click');
+            
+            const dishName = document.getElementById('aiDishName').value.trim();
+            const dishMemory = document.getElementById('aiDishMemory').value.trim();
+            const characterType = document.getElementById('aiCharacterType').value;
+            const customApiKey = document.getElementById('aiApiKey').value.trim();
+
+            if (!dishName || !dishMemory) {
+                alertCustom("為了編織生動的故事，請先輸入『美食名稱』與『回憶細節』喔！");
+                return;
+            }
+
+            document.getElementById('aiPlaceholder').classList.add('hidden');
+            document.getElementById('aiMangaSheet').classList.add('hidden');
+            const loadingArea = document.getElementById('aiLoading');
+            loadingArea.classList.remove('hidden');
+
+            const phaseText = document.getElementById('loadingPhase');
+
+            try {
+                // 第一階段：Gemini 3 Flash 產出四格劇本
+                phaseText.innerText = "✍️ 正在呼叫 Gemini 編寫充滿臺灣常民情感的四格分鏡劇本...";
+                const scriptRes = await fetchMangaScriptFromGemini(dishName, dishMemory, characterType, customApiKey);
+                
+                // 第二階段：Imagen 4.0 產出漫畫手繪草稿封面
+                phaseText.innerText = "🎨 正在呼叫 Imagen 4.0 手繪懷舊網點漫畫封面插圖...";
+                const imageUrl = await fetchMangaImageFromImagen(dishName, characterType, scriptRes.visualPrompt, customApiKey);
+
+                // 成果呈現
+                document.getElementById('generatedMangaImg').src = imageUrl;
+                
+                const scriptDiv = document.getElementById('generatedScript');
+                scriptDiv.innerHTML = `
+                    <p class="font-bold text-ink italic mb-2">" ${scriptRes.hookQuote} "</p>
+                    <div class="space-y-1 bg-white p-2 rounded border border-gray-200">
+                        <p><strong>第一格 (起)：</strong>${scriptRes.panel1}</p>
+                        <p><strong>第二格 (承)：</strong>${scriptRes.panel2}</p>
+                        <p><strong>第三格 (轉)：</strong>${scriptRes.panel3}</p>
+                        <p><strong>第四格 (合)：</strong>${scriptRes.panel4}</p>
+                    </div>
+                `;
+
+                playSystemSound('unlock');
+                loadingArea.classList.add('hidden');
+                document.getElementById('aiMangaSheet').classList.remove('hidden');
+
+            } catch (err) {
+                console.warn("Gemini/Imagen 呼叫失敗，將採用本地離線經典模組替代：", err);
+                // 離線經典本土插畫劇本
+                loadFallbackManga(dishName, characterType);
+            }
+        }
+
+        async function fetchMangaScriptFromGemini(dishName, memory, character, userKey) {
+            const apiKey = userKey || "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `你是一位享譽國際的臺灣漫畫編劇，專長將傳統小吃與感人回憶融合。請根據使用者提供的一道臺灣美食和她/他的回憶，創作一組極具感染力的「四格台漫分鏡腳本」與「繪圖提示詞」。請嚴格返回 JSON 格式。`;
+            const userPrompt = `
+                美食名稱：${dishName}
+                回憶故事：${memory}
+                主角擬人化設定：${character}
+                
+                請返回以下 JSON 結構：
+                {
+                    "hookQuote": "一句最能打動人心、關於這道菜的靈魂台詞",
+                    "panel1": "第一格畫面描述與角色獨白(字數約30字)",
+                    "panel2": "第二格畫面描述與角色獨白(字數約30字)",
+                    "panel3": "第三格畫面描述與角色獨白(字數約30字)",
+                    "panel4": "第四格畫面描述與角色獨白(字數約30字)",
+                    "visualPrompt": "Detailed English prompt for image generator: A beautiful nostalgically detailed sketch drawing of a ${character} happily serving or eating a hot bowl of ${dishName}, warm hand-drawn pencil outline style, inkwash comic lineart, cozy retro local food stall in Taiwan, Ghibli atmosphere, highly detailed lineart."
+                }
+            `;
+
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            "hookQuote": { "type": "STRING" },
+                            "panel1": { "type": "STRING" },
+                            "panel2": { "type": "STRING" },
+                            "panel3": { "type": "STRING" },
+                            "panel4": { "type": "STRING" },
+                            "visualPrompt": { "type": "STRING" }
+                        },
+                        required: ["hookQuote", "panel1", "panel2", "panel3", "panel4", "visualPrompt"]
+                    }
+                },
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            const response = await fetchWithRetry(apiUrl, payload);
+            const data = await response.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            return JSON.parse(text);
+        }
+
+        async function fetchMangaImageFromImagen(dishName, character, visualPrompt, userKey) {
+            const apiKey = userKey || "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`;
+
+            const finalPrompt = `${visualPrompt}, traditional Taiwanese vintage hand-drawn manga cover, cozy amber soft backlighting, paper texture.`;
+
+            const payload = {
+                instances: { prompt: finalPrompt },
+                parameters: { "sampleCount": 1 }
+            };
+
+            const response = await fetchWithRetry(apiUrl, payload, 'predict');
+            const data = await response.json();
+            
+            if (data.predictions && data.predictions.length > 0 && data.predictions[0].bytesBase64Encoded) {
+                return `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+            } else {
+                throw new Error("Imagen output base64 missing");
+            }
+        }
+
+        // 指數退避機制
+        async function fetchWithRetry(url, payload, apiType = 'generateContent', maxRetries = 3, baseDelay = 1000) {
+            let delay = baseDelay;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) return response;
+                    if (response.status === 429) {
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                } catch (e) {
+                    if (i === maxRetries - 1) throw e;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+            throw new Error("Failed after retries");
+        }
+
+        // 離線經典範例 (本地精緻模組)
+        function loadFallbackManga(dishName, character) {
+            const fallbackComics = [
+                "https://placehold.co/400x200/faf8f5/2c5e8a?text=Taiwanese+Cuisine+Retro+Manga+Draft",
+                "https://placehold.co/400x200/fdfbf7/1c1c1c?text=Cozy+Kitchen+Nostalgia+Sketch"
+            ];
+            
+            const selectedImg = fallbackComics[Math.floor(Math.random() * fallbackComics.length)];
+            document.getElementById('generatedMangaImg').src = selectedImg;
+            
+            const scriptDiv = document.getElementById('generatedScript');
+            scriptDiv.innerHTML = `
+                <p class="font-bold text-ink italic mb-2">" 即使最不起眼的柴米油鹽，只要融入回憶，就是世上最無可取代的調味料。 "</p>
+                <div class="space-y-1 bg-white p-2 rounded border border-gray-200">
+                    <p><strong>第一格 (起)：</strong>大雨滂沱，主角面帶倦意走進街角亮黃的小吃攤，櫃檯前 ${character} 正熱情端出一碗剛煮好、散發香氣的 ${dishName}。</p>
+                    <p><strong>第二格 (承)：</strong>湯勺舀起，溫熱霧氣瞬間模糊了眼眶。入口的瞬間，那份獨特鮮甜與小時候家裡的味道完美重疊。</p>
+                    <p><strong>第三格 (轉)：</strong>淚水在眼角打轉。原來不論在大都市受了多大挫折，只要還能嚐到 ${dishName}，童年老家的大樹與依靠就從未消失過。</p>
+                    <p><strong>第四格 (合)：</strong>主角擦乾淚，仰頭大口吃下，露出了久違的堅韌微笑。心中再次充滿力量，帶著暖飽與記憶繼續前行。</p>
+                </div>
+            `;
+
+            document.getElementById('aiLoading').classList.add('hidden');
+            document.getElementById('aiMangaSheet').classList.remove('hidden');
+        }
+    </script>
+
+    <script>
+        // ────────────────────────────────────────────────────────
+        // 系統工具與自訂對話彈窗
+        // ────────────────────────────────────────────────────────
+        function alertCustom(msg) {
+            document.getElementById('alertMsgText').innerText = msg;
+            document.getElementById('customAlertModal').classList.remove('hidden');
+        }
+
+        function closeAlert() {
+            playSystemSound('click');
+            document.getElementById('customAlertModal').classList.add('hidden');
+        }
+
+        window.onload = function() {
+            // 初始化焙茶滑桿視覺
+            updateTeaBaking();
+        };
+    </script>
+
+</body>
+</html>
